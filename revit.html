@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Course Player - Google Drive</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;600;700&family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    
+    <!-- Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js & Vanilla Tilt -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/vanilla-tilt/1.8.0/vanilla-tilt.min.js"></script>
+
+    <!-- Tailwind Config -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        tech: ['Rajdhani', 'sans-serif'],
+                    },
+                    colors: {
+                        themeBg: 'var(--bg-main)',
+                        themeText: 'var(--text-main)',
+                        themeMuted: 'var(--text-muted)',
+                        themeAccent: 'var(--accent)',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* CSS Variables for 3D Theme */
+        :root {
+            --bg-main: #050508;
+            --text-main: #ffffff;
+            --text-muted: #9ca3af;
+            
+            --glass-bg: rgba(20, 25, 40, 0.4);
+            --glass-border: rgba(0, 240, 255, 0.2);
+            --glass-shadow: rgba(0, 0, 0, 0.5);
+            
+            --accent: #00f0ff;
+            --accent-glow: rgba(0, 240, 255, 0.5);
+        }
+
+        body {
+            background-color: var(--bg-main);
+            color: var(--text-main);
+            overflow-x: hidden;
+            transition: all 0.5s ease;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 4px; }
+
+        /* 3D Background Canvas */
+        #webgl-bg {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: -1;
+            pointer-events: none;
+            transition: opacity 0.5s ease, filter 0.5s ease;
+        }
+
+        /* Glassmorphism */
+        .glass {
+            background: var(--glass-bg);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 8px 32px 0 var(--glass-shadow);
+            transition: all 0.4s ease;
+        }
+
+        .glass-glow:hover {
+            border-color: var(--accent);
+            box-shadow: 0 0 20px var(--accent-glow), inset 0 0 15px rgba(255,255,255,0.05);
+        }
+
+        /* Text Gradients */
+        .text-glow { text-shadow: 0 0 10px var(--accent-glow); }
+        .gradient-text {
+            background: linear-gradient(90deg, var(--accent), #3b82f6);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        /* 3D Card Inner Transformations */
+        .tilt-card { transform-style: preserve-3d; }
+        .tilt-content { transform: translateZ(30px); }
+
+        /* "Turn Off Lights" Mode */
+        body.lights-off #webgl-bg {
+            opacity: 0.1;
+            filter: grayscale(100%);
+        }
+        body.lights-off .ui-element {
+            opacity: 0.05;
+            pointer-events: none;
+        }
+        body.lights-off .video-wrapper {
+            box-shadow: 0 0 50px rgba(0, 0, 0, 0.9), 0 0 100px var(--accent-glow);
+            transform: scale(1.02);
+            z-index: 50;
+        }
+        body.lights-off .controls-bar {
+            opacity: 0.2;
+        }
+        body.lights-off .controls-bar:hover {
+            opacity: 1;
+        }
+
+        /* Player Wrapper */
+        .video-wrapper {
+            position: relative;
+            width: 100%;
+            padding-top: 56.25%; /* 16:9 Aspect Ratio */
+            background-color: #000;
+            border-radius: 1rem;
+            overflow: hidden;
+            transition: all 0.5s ease;
+            border: 1px solid var(--glass-border);
+            box-shadow: 0 0 30px var(--glass-shadow);
+        }
+        .video-wrapper iframe {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border: 0;
+        }
+    </style>
+</head>
+
+<body class="dark-mode font-sans h-screen flex flex-col">
+
+    <!-- 3D WebGL Background -->
+    <canvas id="webgl-bg"></canvas>
+
+    <!-- Header -->
+    <header class="glass mx-4 mt-4 rounded-2xl px-6 py-4 flex justify-between items-center z-40 transition-opacity duration-500" id="mainHeader">
+        <h2 class="text-2xl font-tech font-bold text-white tracking-wider flex items-center gap-3">
+            <i class="fas fa-cube text-[var(--accent)] text-glow"></i>
+            Revit <span class="gradient-text">Videos</span>
+        </h2>
+        <button onclick="toggleLights()" id="lightsBtn" class="glass px-6 py-2 rounded-xl text-themeText font-tech font-bold hover:bg-[var(--accent)] hover:text-black transition-all duration-300 hover:shadow-[0_0_15px_var(--accent-glow)] border-[var(--accent)]/50 flex items-center gap-2">
+            <i class="fas fa-lightbulb"></i> <span id="lightsText">Lights Off</span>
+        </button>
+    </header>
+
+    <!-- Main Layout -->
+    <main class="flex-1 flex flex-col lg:flex-row gap-6 p-4 overflow-hidden z-10">
+
+        <!-- Left: Video Section -->
+        <div class="flex-1 flex flex-col gap-6 overflow-y-auto pr-2 pb-4 h-full relative">
+            
+            <!-- Video Player -->
+            <div class="video-wrapper glass" id="playerWrapper">
+                <iframe id="videoPlayer" src="" allow="autoplay; fullscreen; encrypted-media; picture-in-picture" allowfullscreen></iframe>
+            </div>
+
+            <!-- Controls -->
+            <div class="controls-bar glass rounded-2xl p-4 flex justify-between items-center transition-all duration-300 z-40">
+                <div class="flex gap-4">
+                    <button onclick="playPrevious()" id="prevBtn" class="glass px-4 py-2 rounded-lg text-themeText hover:bg-[var(--accent)] hover:text-black transition-all hover:shadow-[0_0_15px_var(--accent-glow)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-tech font-bold">
+                        <i class="fas fa-step-backward"></i> Prev
+                    </button>
+                    <button onclick="playNext()" id="nextBtn" class="glass px-4 py-2 rounded-lg text-themeText hover:bg-[var(--accent)] hover:text-black transition-all hover:shadow-[0_0_15px_var(--accent-glow)] disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 font-tech font-bold">
+                        Next <i class="fas fa-step-forward"></i>
+                    </button>
+                </div>
+                <button onclick="toggleFullScreen()" class="glass px-4 py-2 rounded-lg text-themeText hover:bg-white hover:text-black transition-all font-tech font-bold">
+                    <i class="fas fa-expand"></i> Fullscreen
+                </button>
+            </div>
+
+            <!-- Video Info Panel -->
+            <div class="tilt-card glass glass-glow rounded-2xl p-8 ui-element relative">
+                <div class="tilt-content">
+                    <div class="inline-block bg-[var(--accent)]/20 border border-[var(--accent)]/50 text-[var(--accent)] text-xs px-3 py-1 rounded-full backdrop-blur-md font-bold mb-3 uppercase tracking-widest" id="videoSourceDisplay">
+                        <i class="fab fa-google-drive mr-1"></i> Google Drive Source
+                    </div>
+                    <h1 class="text-3xl md:text-4xl font-tech font-bold text-white mb-2" id="videoTitleDisplay">Select a video to begin</h1>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Playlist Sidebar -->
+        <div class="w-full lg:w-96 glass rounded-2xl flex flex-col h-[50vh] lg:h-full ui-element">
+            <div class="p-5 border-b border-[var(--glass-border)]">
+                <h3 class="text-xl font-tech font-bold text-white tracking-wider flex items-center gap-2">
+                    <i class="fas fa-list-ul text-[var(--accent)]"></i> COURSE CONTENT
+                </h3>
+            </div>
+            
+            <div class="flex-1 overflow-y-auto p-4 space-y-6" id="playlistContainer">
+                <!-- Javascript dynamically renders chapters here -->
+            </div>
+        </div>
+    </main>
+
+    <!-- Application Script -->
+    <script>
+        // --- 1. Playlist Configuration (Google Drive Only) ---
+        const chapters = [
+            {
+                title: "Chapter 1: Introduction",
+                videos: [
+                    { title: "Video:1", url: "https://drive.google.com/file/d/1b8riV_7VdPoNS8tPxjBe3SNs95q6u1_h/view?usp=drive_link" },
+                    { title: "Video:2", url: "https://drive.google.com/file/d/1b8riV_7VdPoNS8tPxjBe3SNs95q6u1_h/view?usp=drive_link" },
+                    { title: "Video:3", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_3/view?usp=drive_link" },
+                    { title: "Video:4", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_4/view?usp=drive_link" },
+                    { title: "Video:5", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_5/view?usp=drive_link" },
+                    { title: "Video:6", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_6/view?usp=drive_link" },
+                    { title: "Video:7", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_7/view?usp=drive_link" },
+                    { title: "Video:8", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_8/view?usp=drive_link" },
+                    { title: "Video:9", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_9/view?usp=drive_link" },
+                    { title: "Video:10", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_10/view?usp=drive_link" },
+                    { title: "Video:11", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_11/view?usp=drive_link" },
+                    { title: "Video:12", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_12/view?usp=drive_link" },
+                    { title: "Video:13", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_13/view?usp=drive_link" },
+                    { title: "Video:14", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_14/view?usp=drive_link" },
+                    { title: "Video:15", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_15/view?usp=drive_link" },
+                    { title: "Video:16", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_16/view?usp=drive_link" },
+                    { title: "Video:17", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_17/view?usp=drive_link" },
+                    { title: "Video:18", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_18/view?usp=drive_link" },
+                    { title: "Video:19", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_19/view?usp=drive_link" },
+                    { title: "Video:20", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_20/view?usp=drive_link" },
+                    { title: "Video:21", url: "https://drive.google.com/file/d/YOUR_DRIVE_FILE_ID_21/view?usp=drive_link" },
+                    
+                ]
+            }
+        ];
+
+        // --- 2. Application State ---
+        let currentChapterIdx = 0;
+        let currentVideoIdx = 0;
+        let isLightsOff = false;
+
+        // --- 3. DOM Elements Setup ---
+        const playerWrapper = document.getElementById('playerWrapper');
+        const videoPlayer = document.getElementById('videoPlayer');
+        const playlistContainer = document.getElementById('playlistContainer');
+        const prevBtn = document.getElementById('prevBtn');
+        const nextBtn = document.getElementById('nextBtn');
+        const videoTitleDisplay = document.getElementById('videoTitleDisplay');
+        const videoSourceDisplay = document.getElementById('videoSourceDisplay');
+        const lightsText = document.getElementById('lightsText');
+        const mainHeader = document.getElementById('mainHeader');
+
+        // --- 4. Initialization ---
+        function init() {
+            renderPlaylist();
+            loadVideo(0, 0);
+            
+            // Initialize 3D Background
+            initThreeJS();
+        }
+
+        // --- 5. Render Sidebar ---
+        function renderPlaylist() {
+            playlistContainer.innerHTML = ''; 
+
+            chapters.forEach((chapter, cIdx) => {
+                const chapterDiv = document.createElement('div');
+                
+                const chapterTitle = document.createElement('div');
+                chapterTitle.className = 'text-[var(--accent)] text-xs font-bold uppercase tracking-widest mb-3 px-2';
+                chapterTitle.textContent = chapter.title;
+                chapterDiv.appendChild(chapterTitle);
+
+                const videoList = document.createElement('div');
+                videoList.className = 'space-y-2';
+
+                chapter.videos.forEach((video, vIdx) => {
+                    const isActive = cIdx === currentChapterIdx && vIdx === currentVideoIdx;
+                    const videoItem = document.createElement('div');
+                    
+                    videoItem.className = `tilt-card group cursor-pointer p-3 rounded-xl border transition-all duration-300 flex items-center gap-3
+                        ${isActive ? 'bg-[var(--accent)]/20 border-[var(--accent)] shadow-[0_0_15px_var(--accent-glow)]' : 'bg-white/5 border-transparent hover:border-[var(--glass-border)] hover:bg-white/10'}`;
+                    videoItem.id = `video-item-${cIdx}-${vIdx}`;
+                    videoItem.onclick = () => loadVideo(cIdx, vIdx);
+
+                    const iconDiv = document.createElement('div');
+                    iconDiv.className = `w-8 h-8 rounded-full flex items-center justify-center shrink-0 transition-colors
+                        ${isActive ? 'bg-[var(--accent)] text-black' : 'bg-white/10 text-gray-400 group-hover:text-[var(--accent)]'}`;
+                    iconDiv.innerHTML = '<i class="fab fa-google-drive text-sm"></i>';
+
+                    const titleText = document.createElement('span');
+                    titleText.className = `text-sm font-medium tilt-content transition-colors ${isActive ? 'text-white font-bold' : 'text-gray-400 group-hover:text-white'}`;
+                    titleText.textContent = video.title;
+
+                    videoItem.appendChild(iconDiv);
+                    videoItem.appendChild(titleText);
+                    videoList.appendChild(videoItem);
+                });
+
+                chapterDiv.appendChild(videoList);
+                playlistContainer.appendChild(chapterDiv);
+            });
+
+            VanillaTilt.init(document.querySelectorAll(".tilt-card"), {
+                max: 10,
+                speed: 400,
+                glare: true,
+                "max-glare": 0.1,
+                scale: 1.02
+            });
+        }
+
+        // --- 6. Load Media Logic (Google Drive Only) ---
+        function loadVideo(cIdx, vIdx) {
+            currentChapterIdx = cIdx;
+            currentVideoIdx = vIdx;
+            
+            renderPlaylist();
+
+            const video = chapters[currentChapterIdx].videos[currentVideoIdx];
+            videoTitleDisplay.textContent = video.title;
+            videoSourceDisplay.innerHTML = '<i class="fab fa-google-drive mr-1"></i> Google Drive Source';
+
+            const driveId = extractDriveID(video.url);
+            if (driveId) {
+                videoPlayer.src = `https://drive.google.com/file/d/${driveId}/preview`;
+            } else {
+                videoPlayer.src = video.url;
+            }
+
+            updateControls();
+        }
+
+        // --- 7. Utility: Google Drive URL Extractor ---
+        function extractDriveID(url) {
+            const regExp = /\/file\/d\/([a-zA-Z0-9_-]+)/;
+            const match = url.match(regExp);
+            if (match && match[1]) return match[1];
+            const queryExp = /id=([a-zA-Z0-9_-]+)/;
+            const queryMatch = url.match(queryExp);
+            return queryMatch && queryMatch[1] ? queryMatch[1] : null;
+        }
+
+        // --- 8. Transport Controls Navigation ---
+        function playPrevious() {
+            if (currentVideoIdx > 0) {
+                loadVideo(currentChapterIdx, currentVideoIdx - 1);
+            } else if (currentChapterIdx > 0) {
+                const prevChapterIdx = currentChapterIdx - 1;
+                const prevVideoIdx = chapters[prevChapterIdx].videos.length - 1;
+                loadVideo(prevChapterIdx, prevVideoIdx);
+            }
+        }
+
+        function playNext() {
+            const currentChapterVideos = chapters[currentChapterIdx].videos;
+            if (currentVideoIdx < currentChapterVideos.length - 1) {
+                loadVideo(currentChapterIdx, currentVideoIdx + 1);
+            } else if (currentChapterIdx < chapters.length - 1) {
+                loadVideo(currentChapterIdx + 1, 0);
+            }
+        }
+
+        function updateControls() {
+            prevBtn.disabled = (currentChapterIdx === 0 && currentVideoIdx === 0);
+            const isLastChapter = currentChapterIdx === chapters.length - 1;
+            const isLastVideo = currentVideoIdx === chapters[currentChapterIdx].videos.length - 1;
+            nextBtn.disabled = (isLastChapter && isLastVideo);
+        }
+
+        // --- 9. UX Features ---
+        function toggleFullScreen() {
+            if (!document.fullscreenElement) {
+                if (playerWrapper.requestFullscreen) playerWrapper.requestFullscreen();
+                else if (playerWrapper.webkitRequestFullscreen) playerWrapper.webkitRequestFullscreen();
+                else if (playerWrapper.msRequestFullscreen) playerWrapper.msRequestFullscreen();
+            } else {
+                if (document.exitFullscreen) document.exitFullscreen();
+                else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+                else if (document.msExitFullscreen) document.msExitFullscreen();
+            }
+        }
+
+        function toggleLights() {
+            isLightsOff = !isLightsOff;
+            if (isLightsOff) {
+                document.body.classList.add('lights-off');
+                lightsText.textContent = 'Lights On';
+                mainHeader.classList.replace('glass', 'bg-transparent');
+                mainHeader.classList.replace('border', 'border-transparent');
+                mainHeader.style.boxShadow = 'none';
+            } else {
+                document.body.classList.remove('lights-off');
+                lightsText.textContent = 'Lights Off';
+                mainHeader.classList.replace('bg-transparent', 'glass');
+                mainHeader.classList.replace('border-transparent', 'border');
+                mainHeader.style.boxShadow = '';
+            }
+        }
+
+        // --- 10. Three.js Background Implementation ---
+        function initThreeJS() {
+            const canvas = document.getElementById('webgl-bg');
+            const scene = new THREE.Scene();
+            
+            scene.fog = new THREE.FogExp2(0x050508, 0.002);
+
+            const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 50, 100);
+
+            const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+
+            const cityGroup = new THREE.Group();
+            
+            const wireMaterial = new THREE.LineBasicMaterial({ color: 0x00f0ff, transparent: true, opacity: 0.15 });
+            const solidMaterial = new THREE.MeshBasicMaterial({ color: 0x050508, transparent: true, opacity: 0.8 });
+
+            const gridSize = 16;
+            const spacing = 45;
+            
+            for (let i = 0; i < gridSize; i++) {
+                for (let j = 0; j < gridSize; j++) {
+                    if(Math.random() > 0.65) continue;
+
+                    const height = Math.random() * 80 + 10;
+                    const width = Math.random() * 15 + 10;
+                    const depth = Math.random() * 15 + 10;
+
+                    const geometry = new THREE.BoxGeometry(width, height, depth);
+                    const solidBox = new THREE.Mesh(geometry, solidMaterial);
+                    const edges = new THREE.EdgesGeometry(geometry);
+                    const line = new THREE.LineSegments(edges, wireMaterial);
+                    
+                    const x = (i - gridSize / 2) * spacing + (Math.random() * 10 - 5);
+                    const z = (j - gridSize / 2) * spacing + (Math.random() * 10 - 5);
+                    
+                    solidBox.position.set(x, height/2 - 20, z);
+                    line.position.set(x, height/2 - 20, z);
+                    
+                    cityGroup.add(solidBox);
+                    cityGroup.add(line);
+                }
+            }
+            
+            const gridHelper = new THREE.GridHelper(1000, 40, 0x00f0ff, 0x00f0ff);
+            gridHelper.material.opacity = 0.1;
+            gridHelper.material.transparent = true;
+            gridHelper.position.y = -20;
+            scene.add(gridHelper);
+            scene.add(cityGroup);
+
+            const particlesGeometry = new THREE.BufferGeometry();
+            const particlesCount = 500;
+            const posArray = new Float32Array(particlesCount * 3);
+            for(let i = 0; i < particlesCount * 3; i++) {
+                posArray[i] = (Math.random() - 0.5) * 800;
+            }
+            particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            const particlesMaterial = new THREE.PointsMaterial({ size: 1.5, color: 0x00f0ff, transparent: true, opacity: 0.4 });
+            const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+            scene.add(particlesMesh);
+
+            let mouseX = 0, mouseY = 0;
+            document.addEventListener('mousemove', (event) => {
+                mouseX = (event.clientX - window.innerWidth / 2) * 0.05;
+                mouseY = (event.clientY - window.innerHeight / 2) * 0.05;
+            });
+
+            const clock = new THREE.Clock();
+            function animate() {
+                requestAnimationFrame(animate);
+                const elapsedTime = clock.getElapsedTime();
+
+                cityGroup.rotation.y = elapsedTime * 0.02;
+                particlesMesh.rotation.y = -elapsedTime * 0.015;
+                particlesMesh.position.y = (elapsedTime * 5) % 200 - 100;
+
+                camera.position.x += (mouseX * 0.5 - camera.position.x) * 0.05;
+                camera.position.y += (-mouseY * 0.5 + 50 - camera.position.y) * 0.05;
+                camera.lookAt(scene.position);
+
+                renderer.render(scene, camera);
+            }
+            
+            animate();
+
+            window.addEventListener('resize', () => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
+
+        window.onload = init;
+    </script>
+</body>
+</html>
