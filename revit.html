@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>3D Course Player - Google Drive</title>
+    <title>Revit Course</title>
     
     <!-- Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -113,14 +113,23 @@
             border-color: var(--accent);
             box-shadow: 0 0 20px var(--accent-glow), inset 0 0 15px rgba(255,255,255,0.05);
         }
+/* Text Gradients */
+.text-glow {
+    text-shadow: 0 0 10px var(--accent-glow);
+}
 
-        /* Text Gradients */
-        .text-glow { text-shadow: 0 0 10px var(--accent-glow); }
-        .gradient-text {
-            background: linear-gradient(90deg, var(--accent), #3b82f6);
-            -webkit-background-clip: text;
-            -webkit-text-fill-color: transparent;
-        }
+.gradient-text {
+    display: inline-block;
+    background: linear-gradient(90deg, var(--accent), #3b82f6);
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.gradient-text.text-glow {
+    text-shadow: none;
+    filter: drop-shadow(0 0 10px var(--accent-glow));
+}
 
         /* 3D Card Inner Transformations */
         .tilt-card { transform-style: preserve-3d; }
