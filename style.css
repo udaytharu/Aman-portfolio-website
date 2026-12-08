@@ -69,8 +69,15 @@ body {
 
 /* Gradient Text */
 .text-gradient {
+    /* Fallback color for browsers that don't support background-clip: text */
+    color: #0066ff; 
+    
+    /* Ensures the gradient maps directly to the width of the text, not the parent container */
+    display: inline-block; 
+    
     background: linear-gradient(to right, #00f3ff, #0066ff);
     -webkit-background-clip: text;
+    background-clip: text;
     -webkit-text-fill-color: transparent;
 }
 
